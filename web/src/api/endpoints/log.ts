@@ -41,10 +41,16 @@ export interface RelayLog {
     use_time: number;            // 总用时(毫秒)
     cost: number;                // 消耗费用
     request_content: string;     // 请求内容
+    request_headers?: string;    // 可安全重放的原始请求头
+    request_path?: string;       // 原始 API 路径
     response_content: string;    // 响应内容
     error: string;               // 错误信息
     attempts?: ChannelAttempt[]; // 所有尝试记录
     total_attempts?: number;     // 总尝试次数
+}
+
+export function replayLog(id: number, body: unknown) {
+    return apiClient.post<unknown>(`/api/v1/log/replay/${id}`, body);
 }
 
 /**

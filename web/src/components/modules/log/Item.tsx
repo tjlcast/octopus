@@ -1,14 +1,14 @@
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
-import { Clock, Cpu, Zap, AlertCircle, ArrowDownToLine, ArrowUpFromLine, DollarSign, ArrowRight, ArrowDown, Send, MessageSquare, Loader2, RotateCw, ChevronDown, ChevronUp, Pin, Download, Network, Text } from 'lucide-react';
+import { Clock, Cpu, Zap, AlertCircle, ArrowDownToLine, ArrowUpFromLine, DollarSign, ArrowRight, ArrowDown, Send, MessageSquare, Loader2, RotateCw, ChevronDown, ChevronUp, Pin, Download, Network, Text, Bug } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { motion, AnimatePresence } from 'motion/react';
 import JsonView from '@uiw/react-json-view';
 import { githubDarkTheme } from '@uiw/react-json-view/githubDark';
 import { githubLightTheme } from '@uiw/react-json-view/githubLight';
 import { useTheme } from 'next-themes';
-import { type RelayLog, type ChannelAttempt } from '@/api/endpoints/log';
+import { replayLog, type RelayLog, type ChannelAttempt } from '@/api/endpoints/log';
 import { getModelIcon } from '@/lib/model-icons';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/morphing-dialog';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from '@/components/animate-ui/components/animate/tooltip';
 import JSZip from 'jszip';
+import { toast } from '@/components/common/Toast';
 
 function formatTime(timestamp: number): string {
     const date = new Date(timestamp * 1000);
@@ -439,6 +440,44 @@ export function LogCard({ log }: { log: RelayLog }) {
     const hasError = !!log.error;
     const hasMultipleAttempts = log.attempts && log.attempts.length > 1;
     const [isDiagnosticExpanded, setIsDiagnosticExpanded] = useState(false);
+    const [isPromptDebugging, setIsPromptDebugging] = useState(false);
+    const [debugBody, setDebugBody] = useState('');
+    const [debugResponse, setDebugResponse] = useState('');
+    const [isReplaying, setIsReplaying] = useState(false);
+
+    const openPromptDebug = () => {
+        try {
+            setDebugBody(JSON.stringify(JSON.parse(log.request_content), null, 2));
+        } catch {
+            setDebugBody(log.request_content || '');
+        }
+        setDebugResponse('');
+        setIsPromptDebugging(true);
+    };
+
+    const replayPrompt = async () => {
+        let body: unknown;
+        try {
+            body = JSON.parse(debugBody);
+        } catch {
+            toast.error('请求 body 不是有效 JSON');
+            return;
+        }
+        setIsReplaying(true);
+        try {
+            const result = await replayLog(log.id, body);
+            setDebugResponse(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
+            toast.success('请求已重新发送');
+        } catch (error) {
+            const message = error && typeof error === 'object' && 'message' in error
+                ? String(error.message)
+                : '重发失败';
+            setDebugResponse(message);
+            toast.error('重发失败', { description: message });
+        } finally {
+            setIsReplaying(false);
+        }
+    };
 
     return (
         <TooltipProvider>
@@ -548,9 +587,45 @@ export function LogCard({ log }: { log: RelayLog }) {
                             {log.attempts?.some(a => a.sticky) && (
                                 <Pin className="size-3.5 shrink-0 text-amber-500" />
                             )}
+                            <button
+                                type="button"
+                                onClick={openPromptDebug}
+                                disabled={!log.request_content}
+                                className="ml-auto mr-8 inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                <Bug className="size-3.5" />
+                                Prompt Debug
+                            </button>
                         </MorphingDialogTitle>
 
                         <MorphingDialogDescription className="flex-1 min-h-0">
+                            {isPromptDebugging ? (
+                                <div className="flex h-full min-h-0 flex-col gap-4">
+                                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                                        <span>{log.request_path || '/v1/chat/completions'}</span>
+                                        <span>·</span>
+                                        <span>{t('requestContent')}</span>
+                                        <button type="button" className="ml-auto text-primary hover:underline" onClick={() => setIsPromptDebugging(false)}>返回日志</button>
+                                    </div>
+                                    <textarea
+                                        value={debugBody}
+                                        onChange={(event) => setDebugBody(event.target.value)}
+                                        spellCheck={false}
+                                        className="min-h-0 flex-1 resize-none rounded-2xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                                        aria-label="Prompt Debug request body"
+                                    />
+                                    <div className="flex items-center gap-2">
+                                        <button type="button" onClick={replayPrompt} disabled={isReplaying} className="inline-flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+                                            {isReplaying ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+                                            {isReplaying ? '发送中…' : '重新发送'}
+                                        </button>
+                                        <span className="text-xs text-muted-foreground">将使用原请求的安全头和 API Key 上下文。</span>
+                                    </div>
+                                    {debugResponse && (
+                                        <pre className="max-h-[35%] overflow-auto rounded-2xl border bg-muted/30 p-4 text-xs leading-relaxed whitespace-pre-wrap wrap-break-word">{debugResponse}</pre>
+                                    )}
+                                </div>
+                            ) : (
                             <div className="flex flex-col min-h-0 h-full gap-4">
                                 {(hasError || hasMultipleAttempts) && (
                                     <div className={cn(
@@ -712,6 +787,7 @@ export function LogCard({ log }: { log: RelayLog }) {
                                     </div>
                                 </div>
                             </div>
+                            )}
                         </MorphingDialogDescription>
 
                         <div className="flex flex-wrap items-center gap-3 md:gap-4 pt-4 mt-auto text-xs text-muted-foreground shrink-0">

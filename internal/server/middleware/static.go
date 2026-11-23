@@ -29,7 +29,13 @@ func static(urlPrefix string, fileSystem http.FileSystem) gin.HandlerFunc {
 			return
 		}
 		if _, err := fileSystem.Open(c.Request.URL.Path); err == nil {
-			c.Header("Cache-Control", "public, max-age=31536000, immutable")
+			// HTML is the asset manifest for a static export. It must be revalidated
+			// after deployments, while fingerprinted JS/CSS can remain immutable.
+			if c.Request.URL.Path == "/" || strings.HasSuffix(c.Request.URL.Path, ".html") {
+				c.Header("Cache-Control", "no-cache")
+			} else {
+				c.Header("Cache-Control", "public, max-age=31536000, immutable")
+			}
 			fileserver.ServeHTTP(c.Writer, c.Request)
 			c.Abort()
 		}

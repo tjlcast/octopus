@@ -244,6 +244,24 @@ func RelayLogList(ctx context.Context, filters RelayLogFilter, page, pageSize in
 	return result, nil
 }
 
+// RelayLogGet returns a log from the live cache first, then persistent storage.
+func RelayLogGet(ctx context.Context, id int64) (model.RelayLog, error) {
+	relayLogCacheLock.Lock()
+	for _, relayLog := range relayLogCache {
+		if relayLog.ID == id {
+			relayLogCacheLock.Unlock()
+			return relayLog, nil
+		}
+	}
+	relayLogCacheLock.Unlock()
+
+	var relayLog model.RelayLog
+	if err := db.GetDB().WithContext(ctx).First(&relayLog, id).Error; err != nil {
+		return model.RelayLog{}, err
+	}
+	return relayLog, nil
+}
+
 func RelayLogClear(ctx context.Context) error {
 	relayLogCacheLock.Lock()
 	relayLogCache = make([]model.RelayLog, 0, relayLogMaxSize)

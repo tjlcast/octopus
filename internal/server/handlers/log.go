@@ -8,9 +8,11 @@ import (
 	"strings"
 
 	"github.com/bestruirui/octopus/internal/op"
+	"github.com/bestruirui/octopus/internal/relay"
 	"github.com/bestruirui/octopus/internal/server/middleware"
 	"github.com/bestruirui/octopus/internal/server/resp"
 	"github.com/bestruirui/octopus/internal/server/router"
+	"github.com/bestruirui/octopus/internal/transformer/inbound"
 	"github.com/gin-gonic/gin"
 )
 
@@ -28,6 +30,10 @@ func init() {
 		AddRoute(
 			router.NewRoute("/stream-token", http.MethodGet).
 				Handle(getStreamToken),
+		).
+		AddRoute(
+			router.NewRoute("/replay/:id", http.MethodPost).
+				Handle(replayLog),
 		)
 
 	router.NewGroupRouter("/api/v1/log").
@@ -135,6 +141,62 @@ func getStreamToken(c *gin.Context) {
 		return
 	}
 	resp.Success(c, gin.H{"token": token})
+}
+
+// replayLog runs an edited historical request through the normal relay. The
+// original API credential is never returned to the browser; its key ID is used
+// only to restore routing and quota context server-side.
+func replayLog(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id <= 0 {
+		resp.Error(c, http.StatusBadRequest, "invalid log id")
+		return
+	}
+	relayLog, err := op.RelayLogGet(c.Request.Context(), id)
+	if err != nil {
+		resp.Error(c, http.StatusNotFound, "log not found")
+		return
+	}
+	if relayLog.APIKeyID == 0 {
+		resp.Error(c, http.StatusConflict, "this historical log cannot be replayed; create a new log after upgrading")
+		return
+	}
+	apiKey, err := op.APIKeyGet(relayLog.APIKeyID, c.Request.Context())
+	if err != nil || !apiKey.Enabled {
+		resp.Error(c, http.StatusConflict, "the API key used by this log is unavailable")
+		return
+	}
+
+	headers := make(http.Header)
+	if relayLog.RequestHeaders != "" {
+		if err := json.Unmarshal([]byte(relayLog.RequestHeaders), &headers); err != nil {
+			resp.Error(c, http.StatusInternalServerError, "stored request headers are invalid")
+			return
+		}
+	}
+	headers.Set("Content-Type", "application/json")
+	c.Request.Header = headers
+	// Keep the replayed log associated with its original public API endpoint,
+	// rather than the internal debug endpoint, so it can be replayed again.
+	c.Request.URL.Path = relayLog.RequestPath
+	c.Set("api_key_id", apiKey.ID)
+	c.Set("supported_models", apiKey.SupportedModels)
+
+	var inboundType inbound.InboundType
+	switch relayLog.RequestPath {
+	case "/v1/chat/completions", "":
+		inboundType = inbound.InboundTypeOpenAIChat
+	case "/v1/responses":
+		inboundType = inbound.InboundTypeOpenAIResponse
+	case "/v1/messages":
+		inboundType = inbound.InboundTypeAnthropic
+	case "/v1/embeddings":
+		inboundType = inbound.InboundTypeOpenAIEmbedding
+	default:
+		resp.Error(c, http.StatusBadRequest, "unsupported original request path")
+		return
+	}
+	relay.Handler(inboundType, c)
 }
 
 func streamLog(c *gin.Context) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -27,6 +28,8 @@ type RelayMetrics struct {
 	// 请求和响应内容
 	InternalRequest  *transformerModel.InternalLLMRequest
 	InternalResponse *transformerModel.InternalLLMResponse
+	RequestHeaders   http.Header
+	RequestPath      string
 
 	// 统计指标
 	ActualModel string
@@ -41,6 +44,19 @@ func NewRelayMetrics(apiKeyID int, requestModel string, req *transformerModel.In
 		StartTime:       time.Now(),
 		InternalRequest: req,
 	}
+}
+
+// SetOriginalRequest stores replay-relevant headers without persisting credentials.
+func (m *RelayMetrics) SetOriginalRequest(headers http.Header, path string) {
+	m.RequestHeaders = make(http.Header)
+	for key, values := range headers {
+		switch strings.ToLower(key) {
+		case "authorization", "x-api-key", "cookie", "set-cookie", "proxy-authorization":
+			continue
+		}
+		m.RequestHeaders[key] = append([]string(nil), values...)
+	}
+	m.RequestPath = path
 }
 
 func (m *RelayMetrics) SetFirstTokenTime(t time.Time) {
@@ -133,6 +149,7 @@ func (m *RelayMetrics) saveLog(ctx context.Context, err error, duration time.Dur
 	}
 
 	relayLog := model.RelayLog{
+		APIKeyID:         m.APIKeyID,
 		Time:             m.StartTime.Unix(),
 		ClientIP:         m.ClientIP,
 		RequestModelName: m.RequestModel,
@@ -142,6 +159,12 @@ func (m *RelayMetrics) saveLog(ctx context.Context, err error, duration time.Dur
 		UseTime:          int(duration.Milliseconds()),
 		Attempts:         attempts,
 		TotalAttempts:    len(attempts),
+		RequestPath:      m.RequestPath,
+	}
+	if len(m.RequestHeaders) > 0 {
+		if headers, marshalErr := json.Marshal(m.RequestHeaders); marshalErr == nil {
+			relayLog.RequestHeaders = string(headers)
+		}
 	}
 
 	// 首字时间
@@ -158,7 +181,9 @@ func (m *RelayMetrics) saveLog(ctx context.Context, err error, duration time.Dur
 
 	// 请求内容
 	if m.InternalRequest != nil {
-		if reqJSON, jsonErr := json.Marshal(m.InternalRequest); jsonErr == nil {
+		if len(m.InternalRequest.RawRequest) > 0 {
+			relayLog.RequestContent = string(m.InternalRequest.RawRequest)
+		} else if reqJSON, jsonErr := json.Marshal(m.InternalRequest); jsonErr == nil {
 			relayLog.RequestContent = string(reqJSON)
 		}
 	}

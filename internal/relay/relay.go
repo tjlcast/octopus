@@ -57,6 +57,7 @@ func Handler(inboundType inbound.InboundType, c *gin.Context) {
 
 	// 初始化 Metrics
 	metrics := NewRelayMetrics(apiKeyID, requestModel, internalRequest, c.ClientIP())
+	metrics.SetOriginalRequest(c.Request.Header, c.Request.URL.Path)
 
 	// 请求级上下文
 	req := &relayRequest{
@@ -234,6 +235,8 @@ func parseRequest(inboundType inbound.InboundType, c *gin.Context) (*model.Inter
 		resp.Error(c, http.StatusInternalServerError, err.Error())
 		return nil, nil, err
 	}
+	// Preserve the client payload for prompt debugging; transformers may normalize it.
+	internalRequest.RawRequest = body
 
 	// Pass through the original query parameters
 	internalRequest.Query = c.Request.URL.Query()
