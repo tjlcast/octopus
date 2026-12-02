@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { apiClient, setAuthStoreGetter } from '../client';
@@ -20,6 +20,13 @@ export interface UserLoginRequest {
 export interface UserLoginResponse {
     token: string;
     expire_at: string; // ISO 8601 格式
+}
+
+export interface LoginAttemptStats {
+    username: string;
+    failed_attempts: number;
+    max_failures: number;
+    locked: boolean;
 }
 
 /**
@@ -169,6 +176,15 @@ export function useLogin() {
         onError: (error) => {
             logger.error('登录失败:', error);
         },
+    });
+}
+
+export function useLoginAttemptStats() {
+    return useQuery({
+        queryKey: ['user', 'login-attempts'],
+        queryFn: async () => apiClient.get<LoginAttemptStats>('/api/v1/user/login-attempts'),
+        refetchInterval: 10000,
+        refetchOnMount: 'always',
     });
 }
 

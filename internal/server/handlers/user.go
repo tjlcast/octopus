@@ -35,6 +35,10 @@ func init() {
 		AddRoute(
 			router.NewRoute("/status", http.MethodGet).
 				Handle(status),
+		).
+		AddRoute(
+			router.NewRoute("/login-attempts", http.MethodGet).
+				Handle(loginAttemptStats),
 		)
 }
 
@@ -98,4 +102,15 @@ func changeUsername(c *gin.Context) {
 
 func status(c *gin.Context) {
 	resp.Success(c, "ok")
+}
+
+func loginAttemptStats(c *gin.Context) {
+	username := op.UserGet().Username
+	failures := loginAttempts.failureCount(username)
+	resp.Success(c, gin.H{
+		"username":        username,
+		"failed_attempts": failures,
+		"max_failures":    maxConsecutiveLoginFailures,
+		"locked":          failures >= maxConsecutiveLoginFailures,
+	})
 }

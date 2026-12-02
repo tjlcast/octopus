@@ -283,6 +283,16 @@
             "syncFailed": "Failed to sync channel"
         },
         "account": {
+            "loginSecurity": {
+                "title": "Login Security",
+                "refresh": "Refresh login statistics",
+                "loading": "Loading login statistics...",
+                "locked": "Account locked",
+                "protected": "Account protected",
+                "failedAttempts": "Consecutive failed password attempts",
+                "username": "Account: {username}",
+                "memoryOnly": "Statistics are stored in memory and reset when the service restarts."
+            },
             "title": "Account Settings",
             "save": "Save",
             "saving": "Saving...",

@@ -283,6 +283,16 @@
             "syncFailed": "渠道同步失败"
         },
         "account": {
+            "loginSecurity": {
+                "title": "登录安全",
+                "refresh": "刷新登录统计",
+                "loading": "正在加载登录统计...",
+                "locked": "账户已锁定",
+                "protected": "账户受保护",
+                "failedAttempts": "连续密码登录失败次数",
+                "username": "账户：{username}",
+                "memoryOnly": "统计仅保存在内存中，服务重启后会清空。"
+            },
             "title": "账户设置",
             "save": "保存",
             "saving": "保存中...",

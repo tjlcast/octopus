@@ -11,6 +11,7 @@ import { SettingLLMSync } from './LLMSync';
 import { SettingLog } from './Log';
 import { SettingBackup } from './Backup';
 import { SettingCircuitBreaker } from './CircuitBreaker';
+import { SettingLoginSecurity } from './LoginSecurity';
 
 export function Setting() {
     return (
@@ -19,6 +20,7 @@ export function Setting() {
                 <SettingInfo key="setting-info" />
                 <SettingAppearance key="setting-appearance" />
                 <SettingAccount key="setting-account" />
+                <SettingLoginSecurity key="setting-login-security" />
                 <SettingSystem key="setting-system" />
                 <SettingLog key="setting-log" />
                 <SettingAPIKey key="setting-apikey" />

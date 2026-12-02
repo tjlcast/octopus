@@ -283,6 +283,16 @@
             "syncFailed": "供應源同步失敗"
         },
         "account": {
+            "loginSecurity": {
+                "title": "登入安全",
+                "refresh": "重新整理登入統計",
+                "loading": "正在載入登入統計...",
+                "locked": "帳戶已鎖定",
+                "protected": "帳戶受保護",
+                "failedAttempts": "連續密碼登入失敗次數",
+                "username": "帳戶：{username}",
+                "memoryOnly": "統計僅儲存在記憶體中，服務重新啟動後會清除。"
+            },
             "title": "帳戶設定",
             "save": "儲存",
             "saving": "儲存中...",

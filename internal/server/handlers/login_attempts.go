@@ -21,6 +21,12 @@ func (t *loginAttemptTracker) isLocked(username string) bool {
 	return t.failures[username] >= maxConsecutiveLoginFailures
 }
 
+func (t *loginAttemptTracker) failureCount(username string) int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.failures[username]
+}
+
 // recordFailure records one failed password verification and reports whether
 // the account is locked after this failure.
 func (t *loginAttemptTracker) recordFailure(username string) bool {
