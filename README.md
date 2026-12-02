@@ -1,412 +1,223 @@
-<div align="center">
+# Octopus
 
-<img src="web/public/logo.svg" alt="Octopus Logo" width="120" height="120">
+<p align="center">
+  <img src="web/public/logo.svg" width="112" height="112" alt="Octopus logo">
+</p>
 
-### Octopus
+Octopus 是一个面向个人和小团队的 LLM API 聚合、协议转换与负载均衡服务。它将多个上游渠道组织为统一的“分组模型”，对外提供 OpenAI 兼容接口以及 Anthropic Messages 接口，并附带一个内嵌式 Web 管理台。
 
-**A Simple, Beautiful, and Elegant LLM API Aggregation & Load Balancing Service for Individuals**
+## 能做什么
 
- English | [简体中文](README_zh.md)
+- 管理 OpenAI Chat / Responses / Embeddings、Anthropic Messages、Gemini 和火山引擎等上游渠道。
+- 一个渠道可配置多个 Base URL 和多个 Key：Base URL 按探测到的延迟择优；Key 优先使用累计费用较低且未被临时限流的项。
+- 将 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 三种入站协议转换至适配的上游协议，并支持流式 SSE 响应。
+- 以分组名作为对外模型名；一个分组可组合多个渠道模型，支持轮询、随机、故障转移和加权四种选择策略。
+- 支持首 token 超时切换、按渠道/Key/模型维度的熔断与指数退避、以及可选的会话保持。
+- 提供 API Key 的启停、到期时间、费用上限与允许模型限制；记录请求、Token、费用、渠道和 Key 维度统计。
+- 支持按 IP 或请求体关键字的规则快速拒绝中继请求。
+- 后台定时同步渠道模型、更新 Base URL 延迟、同步模型价格，并支持配置和业务数据的导入/导出。
+- 数据库可使用 SQLite、MySQL 或 PostgreSQL；前端资源在生产构建时嵌入 Go 二进制。
 
-</div>
+## 架构与技术栈
 
-
-## ✨ Features
-
-- 🔀 **Multi-Channel Aggregation** - Connect multiple LLM provider channels with unified management
-- 🔑 **Multi-Key Support** - Support multiple API keys for a single channel
-- ⚡ **Smart Selection** - Multiple endpoints per channel, smart selection of the endpoint with the shortest delay
-- ⚖️ **Load Balancing** - Automatic request distribution for stable and efficient service
-- 🔄 **Protocol Conversion** - Seamless conversion between OpenAI Chat / OpenAI Responses / Anthropic API formats
-- 💰 **Price Sync** - Automatic model pricing updates
-- 🔃 **Model Sync** - Automatic synchronization of available model lists with channels
-- 📊 **Analytics** - Comprehensive request statistics, token consumption, and cost tracking
-- 🎨 **Elegant UI** - Clean and beautiful web management panel
-- 🗄️ **Multi-Database Support** - Support for SQLite, MySQL, PostgreSQL
-
-
-## 🚀 Quick Start
-
-### 🐳 Docker
-
-Run directly:
-
-```bash
-docker run -d --name octopus -v /path/to/data:/app/data -p 8080:8080 bestrui/octopus
+```
+客户端 / SDK
+  ├─ OpenAI:    /v1/chat/completions、/v1/responses、/v1/embeddings、/v1/models
+  └─ Anthropic: /v1/messages（使用 x-api-key）
+          │
+          ▼
+  Gin 中继 → 鉴权 / 流控 → 分组与负载均衡 → 协议转换 → 上游渠道
+          │                                      │
+          └──────────── GORM ─── SQLite / MySQL / PostgreSQL
 ```
 
-Or use docker compose:
+- 后端：Go 1.24.4、Gin、Cobra、Viper、GORM、Zap。
+- 前端：Next.js 16（静态导出）、React 19、TypeScript、Tailwind CSS、TanStack Query。
+- 构建：pnpm；Docker；前端产物从 `web/out` 移入 `static/out` 后由 `go:embed` 打包。
+
+## 快速开始
+
+### Docker
+
+持久化 `data` 目录，否则重建容器后配置与 SQLite 数据会丢失：
 
 ```bash
-wget https://raw.githubusercontent.com/bestruirui/octopus/refs/heads/dev/docker-compose.yml
+docker run -d --name octopus \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -v /path/to/octopus-data:/app/data \
+  bestrui/octopus
+```
+
+仓库自带的 `docker-compose.yml` 也可直接使用。请先将其中的 `/path/to/data` 修改为宿主机真实目录：
+
+```bash
 docker compose up -d
 ```
 
-Build the Docker image locally:
+启动后访问 `http://127.0.0.1:8080`。首次启动会创建 `admin / admin` 管理员账户；请立即在管理台修改用户名和密码。
 
-PowerShell:
+### 下载二进制
 
-```powershell
-.\scripts\build-docker.ps1
-```
-
-Bash:
-
-```bash
-./scripts/build-docker.sh
-```
-
-The default image is `jialtang/octopus:latest` for `linux/amd64`. The script builds the frontend, moves `web/out` to `static/out`, updates price data, builds the Go backend, and then builds the Docker image with `scripts/dockerfiles/Dockerfile.alpine`.
-
-Specify image name and tag:
-
-```powershell
-.\scripts\build-docker.ps1 -ImageName "jialtang/octopus" -ImageTag "v1.0.0"
-```
-
-```bash
-IMAGE_NAME=jialtang/octopus IMAGE_TAG=v1.0.0 ./scripts/build-docker.sh
-```
-
-Export the image as a gzip archive:
-
-```powershell
-.\scripts\build-docker.ps1 -ImageTag "v1.0.0" -ExportImage
-```
-
-```bash
-IMAGE_TAG=v1.0.0 EXPORT_IMAGE=true ./scripts/build-docker.sh
-```
-
-This creates `Docker-jialtang-octopus-v1.0.0.tar.gz`.
-
-
-### 📦 Download from Release
-
-Download the binary for your platform from [Releases](https://github.com/bestruirui/octopus/releases), then run:
+从项目 Release 下载对应平台的文件后运行：
 
 ```bash
 ./octopus start
 ```
 
-### 🛠️ Build from Source
-
-**Requirements:**
-- Go 1.24.4
-- Node.js 18+
-- pnpm
+可用 `--config` 指定配置文件：
 
 ```bash
-# Clone the repository
-git clone https://github.com/bestruirui/octopus.git
+./octopus start --config /etc/octopus/config.json
+```
+
+### 从源码运行
+
+要求：Go 1.24.4、Node.js 18+、pnpm。生产模式必须先构建前端，因为后端会嵌入 `static/out`。
+
+```bash
+git clone https://github.com/tjlcast/octopus.git
 cd octopus
-# Build frontend
-cd web && pnpm install && pnpm run build && cd ..
-# Move frontend assets to static directory
-mv web/out static/
-# Start the backend service
-go run main.go start 
+cd web
+pnpm install --frozen-lockfile
+pnpm run build
+cd ..
+Move-Item web/out static/out     # PowerShell
+# Linux/macOS: mv web/out static/out
+go run . start
 ```
 
-> 💡 **Tip**: The frontend build artifacts are embedded into the Go binary, so you must build the frontend before starting the backend.
-
-**Development Mode**
+前后端联调时，在两个终端分别运行：
 
 ```bash
-cd web && pnpm install && NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:8080" pnpm run dev
-## Open a new terminal, start the backend service
-go run main.go start
-## Access the frontend at
-http://localhost:3000
+# 终端 1：后端
+go run . start
+
+# 终端 2：前端（Next 开发服务器会将 /api/* 转发给该地址）
+cd web
+$env:OCTOPUS_API_BASE_URL = 'http://127.0.0.1:8080' # PowerShell；不设置时默认为 http://localhost:8080
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
-### 🔐 Default Credentials
+开发管理台地址为 `http://localhost:3000`。
 
-After first launch, visit http://localhost:8080 and log in to the management panel with:
+### 本地构建镜像
 
-- **Username**: `admin`
-- **Password**: `admin`
+脚本会安装前端依赖、生成静态资源、交叉编译 Go 服务并构建镜像：
 
-> ⚠️ **Security Notice**: Please change the default password immediately after first login.
+```powershell
+.\scripts\build-docker.ps1
+```
 
-### 📝 Configuration File
+```bash
+./scripts/build-docker.sh
+```
 
-The configuration file is located at `data/config.json` by default and is automatically generated on first startup.
+默认镜像名为 `jialtang/octopus:latest`、目标平台为 `linux/amd64`；可通过脚本参数（PowerShell）或同名环境变量（Bash）调整。`-ExportImage` / `EXPORT_IMAGE=true` 会导出压缩镜像包。
 
-**Complete Configuration Example:**
+## 初始配置
+
+未传入 `--config` 时，程序读取 `data/config.json`；该文件不存在时会自动创建。完整默认配置如下：
 
 ```json
 {
-  "server": {
-    "host": "0.0.0.0",
-    "port": 8080
-  },
-  "database": {
-    "type": "sqlite",
-    "path": "data/data.db"
-  },
-  "log": {
-    "level": "info"
-  }
+  "server": { "host": "0.0.0.0", "port": 8080 },
+  "database": { "type": "sqlite", "path": "data/data.db" },
+  "log": { "level": "info" }
 }
 ```
 
-**Configuration Options:**
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `server.host` | `0.0.0.0` | HTTP 监听地址 |
+| `server.port` | `8080` | HTTP 监听端口 |
+| `database.type` | `sqlite` | `sqlite`、`mysql` 或 `postgres` |
+| `database.path` | `data/data.db` | SQLite 路径，或 MySQL / PostgreSQL 连接串 |
+| `log.level` | `info` | 日志级别 |
 
-| Option | Description | Default |
-|--------|-------------|---------|
-| `server.host` | Listen address | `0.0.0.0` |
-| `server.port` | Server port | `8080` |
-| `database.type` | Database type | `sqlite` |
-| `database.path` | Database connection string | `data/data.db` |
-| `log.level` | Log level | `info` |
+MySQL 示例：`root:password@tcp(127.0.0.1:3306)/octopus`。PostgreSQL 示例：`postgresql://user:password@localhost:5432/octopus?sslmode=disable`。使用外部数据库前需自行创建数据库，表结构会由应用迁移。
 
-**Database Configuration:**
+Viper 支持以下环境变量覆盖：
 
-Three database types are supported:
+| 环境变量 | 用途 |
+| --- | --- |
+| `OCTOPUS_SERVER_HOST`、`OCTOPUS_SERVER_PORT` | 覆盖监听地址与端口 |
+| `OCTOPUS_DATABASE_TYPE`、`OCTOPUS_DATABASE_PATH` | 覆盖数据库类型与连接信息 |
+| `OCTOPUS_LOG_LEVEL` | 覆盖日志级别 |
+| `OCTOPUS_DEBUG=true` | 启用 Gin 调试模式及请求日志 |
+| `OCTOPUS_API_BASE_URL` | 仅供 Next.js 开发服务器的 `/api/*` 代理目标使用 |
+| `OCTOPUS_RELAY_MAX_SSE_EVENT_SIZE` | 单个 SSE 事件最大字节数，默认 `33554432`（32 MiB） |
+| `OCTOPUS_GITHUB_PAT` | 查询最新版本时可选，用于提高 GitHub API 限额 |
 
-| Type | `database.type` | `database.path` Format |
-|------|-----------------|-----------------------|
-| SQLite | `sqlite` | `data/data.db` |
-| MySQL | `mysql` | `user:password@tcp(host:port)/dbname` |
-| PostgreSQL | `postgres` | `postgresql://user:password@host:port/dbname?sslmode=disable` |
+## 管理与调用流程
 
-**MySQL Configuration Example:**
+1. 登录管理台，创建一个或多个渠道，填写渠道类型、Base URL、上游 Key 及可用模型；渠道可选自动同步模型、自动分组、参数覆写、自定义请求头和代理。
+2. 创建分组。分组名称就是客户端请求中的 `model`；为分组添加“渠道 + 上游模型”条目，选择负载策略、优先级或权重。
+3. 创建对外 API Key。可限制 Key 可用的分组模型、设置过期时间和最大费用。
+4. 使用该 API Key 请求 Octopus。若分组内一个候选失败且尚未向客户端写入流式内容，服务会尝试下一个候选。
 
-```json
-{
-  "database": {
-    "type": "mysql",
-    "path": "root:password@tcp(127.0.0.1:3306)/octopus"
-  }
-}
-```
+负载策略如下：
 
-**PostgreSQL Configuration Example:**
+| 策略 | 行为 |
+| --- | --- |
+| 轮询 | 从上次位置起依次尝试所有候选 |
+| 随机 | 随机打乱候选后依次尝试 |
+| 故障转移 | 按 `priority` 升序优先，失败再降级 |
+| 加权 | 按 `weight` 生成带权随机候选顺序 |
 
-```json
-{
-  "database": {
-    "type": "postgres",
-    "path": "postgresql://user:password@localhost:5432/octopus?sslmode=disable"
-  }
-}
-```
+系统设置还可控制全局代理、CORS 白名单、统计落库周期、模型价格更新周期、渠道模型同步周期、中继日志保留时间及熔断阈值/冷却时间。统计会先保存在内存中并按周期写库，因此请使用 `Ctrl+C` 或 `SIGTERM` 正常关闭服务，避免强制终止导致尚未落库的统计丢失。
 
-> 💡 **Tip**: MySQL and PostgreSQL require manual database creation. The application will automatically create the table structure.
+## 对外 API
 
-### 🌐 Environment Variables
+通常应为所有中继请求携带 API Key：OpenAI 兼容请求用 `Authorization: Bearer <key>`；Anthropic 请求用 `x-api-key: <key>`。若未携带 Key，服务会尝试使用名称为 `default` 的已存在 Key；生产环境不建议依赖此行为。`/v1/models` 会按 Key 的允许模型过滤返回结果。
 
-All configuration options can be overridden via environment variables using the format `OCTOPUS_` + configuration path (joined with `_`):
+| 方法 | 路径 | 入站协议 |
+| --- | --- | --- |
+| `GET` | `/v1/models` | OpenAI；携带 `x-api-key` 时返回 Anthropic 风格模型列表 |
+| `POST` | `/v1/chat/completions` | OpenAI Chat Completions |
+| `POST` | `/v1/responses` | OpenAI Responses |
+| `POST` | `/v1/embeddings` | OpenAI Embeddings |
+| `POST` | `/v1/messages` | Anthropic Messages |
 
-| Environment Variable | Configuration Option |
-|---------------------|---------------------|
-| `OCTOPUS_SERVER_PORT` | `server.port` |
-| `OCTOPUS_SERVER_HOST` | `server.host` |
-| `OCTOPUS_DATABASE_TYPE` | `database.type` |
-| `OCTOPUS_DATABASE_PATH` | `database.path` |
-| `OCTOPUS_LOG_LEVEL` | `log.level` |
-| `OCTOPUS_GITHUB_PAT` | For rate limiting when getting the latest version (optional) |
-| `OCTOPUS_RELAY_MAX_SSE_EVENT_SIZE` | Maximum SSE event size (optional) |
-
-## 📸 Screenshots
-
-### 🖥️ Desktop
-
-<div align="center">
-<table>
-<tr>
-<td align="center"><b>Dashboard</b></td>
-<td align="center"><b>Channel Management</b></td>
-<td align="center"><b>Group Management</b></td>
-</tr>
-<tr>
-<td><img src="web/public/screenshot/desktop-home.png" alt="Dashboard" width="400"></td>
-<td><img src="web/public/screenshot/desktop-channel.png" alt="Channel" width="400"></td>
-<td><img src="web/public/screenshot/desktop-group.png" alt="Group" width="400"></td>
-</tr>
-<tr>
-<td align="center"><b>Price Management</b></td>
-<td align="center"><b>Logs</b></td>
-<td align="center"><b>Settings</b></td>
-</tr>
-<tr>
-<td><img src="web/public/screenshot/desktop-price.png" alt="Price Management" width="400"></td>
-<td><img src="web/public/screenshot/desktop-log.png" alt="Logs" width="400"></td>
-<td><img src="web/public/screenshot/desktop-setting.png" alt="Settings" width="400"></td>
-</tr>
-</table>
-</div>
-
-### 📱 Mobile
-
-<div align="center">
-<table>
-<tr>
-<td align="center"><b>Home</b></td>
-<td align="center"><b>Channel</b></td>
-<td align="center"><b>Group</b></td>
-<td align="center"><b>Price</b></td>
-<td align="center"><b>Logs</b></td>
-<td align="center"><b>Settings</b></td>
-</tr>
-<tr>
-<td><img src="web/public/screenshot/mobile-home.png" alt="Mobile Home" width="140"></td>
-<td><img src="web/public/screenshot/mobile-channel.png" alt="Mobile Channel" width="140"></td>
-<td><img src="web/public/screenshot/mobile-group.png" alt="Mobile Group" width="140"></td>
-<td><img src="web/public/screenshot/mobile-price.png" alt="Mobile Price" width="140"></td>
-<td><img src="web/public/screenshot/mobile-log.png" alt="Mobile Logs" width="140"></td>
-<td><img src="web/public/screenshot/mobile-setting.png" alt="Mobile Settings" width="140"></td>
-</tr>
-</table>
-</div>
-
-
-## 📖 Documentation
-
-### 📡 Channel Management
-
-Channels are the basic configuration units for connecting to LLM providers.
-
-**Base URL Guide:**
-
-The program automatically appends API paths based on channel type. You only need to provide the base URL:
-
-| Channel Type | Auto-appended Path | Base URL | Full Request URL Example |
-|--------------|-------------------|----------|--------------------------|
-| OpenAI Chat | `/chat/completions` | `https://api.openai.com/v1` | `https://api.openai.com/v1/chat/completions` |
-| OpenAI Responses | `/responses` | `https://api.openai.com/v1` | `https://api.openai.com/v1/responses` |
-| Anthropic | `/messages` | `https://api.anthropic.com/v1` | `https://api.anthropic.com/v1/messages` |
-| Gemini | `/models/:model:generateContent` | `https://generativelanguage.googleapis.com/v1beta` | `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent` |
-
-> 💡 **Tip**: No need to include specific API endpoint paths in the Base URL - the program handles this automatically.
-
----
-
-### 📁 Group Management
-
-Groups aggregate multiple channels into a unified external model name.
-
-**Core Concepts:**
-
-- **Group name** is the model name exposed by the program
-- When calling the API, set the `model` parameter to the group name
-
-**Load Balancing Modes:**
-
-| Mode | Description |
-|------|-------------|
-| 🔄 **Round Robin** | Cycles through channels sequentially for each request |
-| 🎲 **Random** | Randomly selects an available channel for each request |
-| 🛡️ **Failover** | Prioritizes high-priority channels, switches to lower priority only on failure |
-| ⚖️ **Weighted** | Distributes requests based on configured channel weights |
-
-> 💡 **Example**: Create a group named `gpt-4o`, add multiple providers' GPT-4o channels to it, then access all channels via a unified `model: gpt-4o`.
-
----
-
-### 💰 Price Management
-
-Manage model pricing information in the system.
-
-**Data Sources:**
-
-- The system periodically syncs model pricing data from [models.dev](https://github.com/sst/models.dev)
-- When creating a channel, if the channel contains models not in models.dev, the system automatically creates pricing information for those models on this page, so this page displays models that haven't had their prices fetched from upstream, allowing users to set prices manually
-- Manual creation of models that exist in models.dev is also supported for custom pricing
-
-**Price Priority:**
-
-| Priority | Source | Description |
-|:--------:|--------|-------------|
-| 🥇 High | This Page | Prices set by user in price management page |
-| 🥈 Low | models.dev | Auto-synced default prices |
-
-> 💡 **Tip**: To override a model's default price, simply set a custom price for it in the price management page.
-
----
-
-### ⚙️ Settings
-
-Global system configuration.
-
-**Statistics Save Interval (minutes):**
-
-Since the program handles numerous statistics, writing to the database on every request would impact read/write performance. The program uses this strategy:
-
-- Statistics are first stored in **memory**
-- Periodically **batch-written** to the database at the configured interval
-
-> ⚠️ **Important**: When exiting the program, use proper shutdown methods (like `Ctrl+C` or sending `SIGTERM` signal) to ensure in-memory statistics are correctly written to the database. **Do NOT use `kill -9` or other forced termination methods**, as this may result in statistics data loss.
-
----
-
-## 🔌 Client Integration
-
-### OpenAI SDK
+OpenAI Python SDK 示例（将 `your-group-name` 替换为分组名称）：
 
 ```python
 from openai import OpenAI
-import os
 
-client = OpenAI(   
-    base_url="http://127.0.0.1:8080/v1",   
-    api_key="sk-octopus-P48ROljwJmWBYVARjwQM8Nkiezlg7WOrXXOWDYY8TI5p9Mzg", 
+client = OpenAI(
+    base_url="http://127.0.0.1:8080/v1",
+    api_key="你的 Octopus API Key",
 )
-completion = client.chat.completions.create(
-    model="octopus-openai",  # Use the correct group name
-    messages = [
-        {"role": "user", "content": "Hello"},
-    ],
+
+result = client.chat.completions.create(
+    model="your-group-name",
+    messages=[{"role": "user", "content": "Hello"}],
 )
-print(completion.choices[0].message.content)
+print(result.choices[0].message.content)
 ```
 
-### Claude Code
+## 目录说明
 
-Edit `~/.claude/settings.json`
-
-```json
-{
-  "env": {
-    "ANTHROPIC_BASE_URL": "http://127.0.0.1:8080",
-    "ANTHROPIC_AUTH_TOKEN": "sk-octopus-P48ROljwJmWBYVARjwQM8Nkiezlg7WOrXXOWDYY8TI5p9Mzg",
-    "API_TIMEOUT_MS": "3000000",
-    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-    "ANTHROPIC_MODEL": "octopus-sonnet-4-5",
-    "ANTHROPIC_SMALL_FAST_MODEL": "octopus-haiku-4-5",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "octopus-sonnet-4-5",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "octopus-sonnet-4-5",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "octopus-haiku-4-5"
-  }
-}
+```text
+.
+├── cmd/              Cobra 命令（当前提供 start）
+├── internal/
+│   ├── conf/         配置、版本与运行模式
+│   ├── db/           GORM 初始化与迁移
+│   ├── model/        数据模型
+│   ├── op/           业务操作、缓存、统计和备份
+│   ├── relay/        中继、指标、熔断与负载均衡
+│   ├── server/       Gin 路由、处理器、鉴权和中间件
+│   ├── task/         周期任务
+│   └── transformer/  入站/出站协议转换器
+├── static/           编译时嵌入的前端静态资源（`out/` 为构建产物）
+├── web/              Next.js 管理台
+├── scripts/          二进制与 Docker 构建、部署辅助脚本
+├── docker-compose.yml
+└── main.go
 ```
 
-### Codex
+## 许可与致谢
 
-Edit `~/.codex/config.toml`
-
-```toml
-model = "octopus-codex" # Use the correct group name
-
-model_provider = "octopus"
-
-[model_providers.octopus]
-name = "octopus"
-base_url = "http://127.0.0.1:8080/v1"
-```
-
-Edit `~/.codex/auth.json`
-
-```json
-{
-  "OPENAI_API_KEY": "sk-octopus-P48ROljwJmWBYVARjwQM8Nkiezlg7WOrXXOWDYY8TI5p9Mzg"
-}
-```
-
----
-
-## 🤝 Acknowledgments
-
-- 🙏 [looplj/axonhub](https://github.com/looplj/axonhub) - The LLM API adaptation module in this project is directly derived from this repository
-- 📊 [sst/models.dev](https://github.com/sst/models.dev) - AI model database providing model pricing data
+本项目采用 [GNU AGPL-3.0-or-later](LICENSE) 许可。协议转换模块参考 [looplj/axonhub](https://github.com/looplj/axonhub)；模型价格数据来自 [sst/models.dev](https://github.com/sst/models.dev)。

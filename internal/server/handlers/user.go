@@ -12,6 +12,8 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+var loginAttempts = newLoginAttemptTracker()
+
 func init() {
 	router.NewGroupRouter("/api/v1/user").
 		Use(middleware.RequireJSON()).
@@ -42,10 +44,21 @@ func login(c *gin.Context) {
 		resp.Error(c, http.StatusBadRequest, resp.ErrInvalidJSON)
 		return
 	}
-	if err := op.UserVerify(user.Username, user.Password); err != nil {
+	// Only retain attempts for an existing account. This prevents arbitrary
+	// usernames from growing the in-memory map without bound.
+	trackAttempt := user.Username == op.UserGet().Username
+	if trackAttempt && loginAttempts.isLocked(user.Username) {
 		resp.Error(c, http.StatusUnauthorized, resp.ErrUnauthorized)
 		return
 	}
+	if err := op.UserVerify(user.Username, user.Password); err != nil {
+		if trackAttempt {
+			loginAttempts.recordFailure(user.Username)
+		}
+		resp.Error(c, http.StatusUnauthorized, resp.ErrUnauthorized)
+		return
+	}
+	loginAttempts.clear(user.Username)
 	token, expire, err := auth.GenerateJWTToken(user.Expire)
 	if err != nil {
 		resp.Error(c, http.StatusInternalServerError, resp.ErrInternalServer)
@@ -73,10 +86,13 @@ func changeUsername(c *gin.Context) {
 		resp.Error(c, http.StatusBadRequest, resp.ErrInvalidJSON)
 		return
 	}
+	oldUsername := op.UserGet().Username
 	if err := op.UserChangeUsername(user.NewUsername); err != nil {
 		resp.Error(c, http.StatusInternalServerError, err.Error())
 		return
 	}
+	loginAttempts.clear(oldUsername)
+	loginAttempts.clear(user.NewUsername)
 	resp.Success(c, "username changed successfully")
 }
 
