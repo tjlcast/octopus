@@ -182,7 +182,7 @@ export function useLogin() {
 export function useLoginAttemptStats() {
     return useQuery({
         queryKey: ['user', 'login-attempts'],
-        queryFn: async () => apiClient.get<LoginAttemptStats>('/api/v1/user/login-attempts'),
+        queryFn: async () => apiClient.get<LoginAttemptStats[]>('/api/v1/user/login-attempts'),
         refetchInterval: 10000,
         refetchOnMount: 'always',
     });

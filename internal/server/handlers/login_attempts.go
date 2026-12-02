@@ -1,6 +1,9 @@
 package handlers
 
-import "sync"
+import (
+	"sort"
+	"sync"
+)
 
 const maxConsecutiveLoginFailures = 6
 
@@ -9,6 +12,13 @@ const maxConsecutiveLoginFailures = 6
 type loginAttemptTracker struct {
 	mu       sync.Mutex
 	failures map[string]int
+}
+
+type loginAttemptStat struct {
+	Username       string `json:"username"`
+	FailedAttempts int    `json:"failed_attempts"`
+	MaxFailures    int    `json:"max_failures"`
+	Locked         bool   `json:"locked"`
 }
 
 func newLoginAttemptTracker() *loginAttemptTracker {
@@ -21,10 +31,23 @@ func (t *loginAttemptTracker) isLocked(username string) bool {
 	return t.failures[username] >= maxConsecutiveLoginFailures
 }
 
-func (t *loginAttemptTracker) failureCount(username string) int {
+func (t *loginAttemptTracker) stats() []loginAttemptStat {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.failures[username]
+
+	stats := make([]loginAttemptStat, 0, len(t.failures))
+	for username, failures := range t.failures {
+		stats = append(stats, loginAttemptStat{
+			Username:       username,
+			FailedAttempts: failures,
+			MaxFailures:    maxConsecutiveLoginFailures,
+			Locked:         failures >= maxConsecutiveLoginFailures,
+		})
+	}
+	sort.Slice(stats, func(i, j int) bool {
+		return stats[i].Username < stats[j].Username
+	})
+	return stats
 }
 
 // recordFailure records one failed password verification and reports whether

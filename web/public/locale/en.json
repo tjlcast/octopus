@@ -289,6 +289,8 @@
                 "loading": "Loading login statistics...",
                 "locked": "Account locked",
                 "protected": "Account protected",
+                "records": "Accounts with failed login attempts",
+                "noRecords": "No failed login attempts have been recorded.",
                 "failedAttempts": "Consecutive failed password attempts",
                 "username": "Account: {username}",
                 "memoryOnly": "Statistics are stored in memory and reset when the service restarts."

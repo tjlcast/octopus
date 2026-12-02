@@ -32,4 +32,9 @@ func TestLoginAttemptTrackerClearAndIsolation(t *testing.T) {
 	if tracker.isLocked("admin") {
 		t.Fatal("one username must not lock another")
 	}
+
+	stats := tracker.stats()
+	if len(stats) != 1 || stats[0].Username != "other-user" || !stats[0].Locked {
+		t.Fatalf("unexpected statistics: %#v", stats)
+	}
 }

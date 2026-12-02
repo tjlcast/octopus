@@ -289,6 +289,8 @@
                 "loading": "正在加载登录统计...",
                 "locked": "账户已锁定",
                 "protected": "账户受保护",
+                "records": "已有登录失败记录的账户",
+                "noRecords": "当前没有登录失败记录。",
                 "failedAttempts": "连续密码登录失败次数",
                 "username": "账户：{username}",
                 "memoryOnly": "统计仅保存在内存中，服务重启后会清空。"

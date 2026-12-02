@@ -48,17 +48,12 @@ func login(c *gin.Context) {
 		resp.Error(c, http.StatusBadRequest, resp.ErrInvalidJSON)
 		return
 	}
-	// Only retain attempts for an existing account. This prevents arbitrary
-	// usernames from growing the in-memory map without bound.
-	trackAttempt := user.Username == op.UserGet().Username
-	if trackAttempt && loginAttempts.isLocked(user.Username) {
+	if loginAttempts.isLocked(user.Username) {
 		resp.Error(c, http.StatusUnauthorized, resp.ErrUnauthorized)
 		return
 	}
 	if err := op.UserVerify(user.Username, user.Password); err != nil {
-		if trackAttempt {
-			loginAttempts.recordFailure(user.Username)
-		}
+		loginAttempts.recordFailure(user.Username)
 		resp.Error(c, http.StatusUnauthorized, resp.ErrUnauthorized)
 		return
 	}
@@ -105,12 +100,5 @@ func status(c *gin.Context) {
 }
 
 func loginAttemptStats(c *gin.Context) {
-	username := op.UserGet().Username
-	failures := loginAttempts.failureCount(username)
-	resp.Success(c, gin.H{
-		"username":        username,
-		"failed_attempts": failures,
-		"max_failures":    maxConsecutiveLoginFailures,
-		"locked":          failures >= maxConsecutiveLoginFailures,
-	})
+	resp.Success(c, loginAttempts.stats())
 }

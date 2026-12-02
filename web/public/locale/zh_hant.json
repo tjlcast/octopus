@@ -289,6 +289,8 @@
                 "loading": "正在載入登入統計...",
                 "locked": "帳戶已鎖定",
                 "protected": "帳戶受保護",
+                "records": "已有登入失敗記錄的帳戶",
+                "noRecords": "目前沒有登入失敗記錄。",
                 "failedAttempts": "連續密碼登入失敗次數",
                 "username": "帳戶：{username}",
                 "memoryOnly": "統計僅儲存在記憶體中，服務重新啟動後會清除。"
