@@ -72,6 +72,7 @@ type relayAttempt struct {
 	usedKey              dbmodel.ChannelKey
 	firstTokenTimeOutSec int
 	internalFieldFilter  *internalFieldFilter
+	upstreamRequest      *dbmodel.UpstreamRequest
 }
 
 // attemptResult 封装单次尝试的结果

@@ -13,6 +13,12 @@ export type AttemptStatus = 'success' | 'failed' | 'circuit_break' | 'skipped';
  * 单次渠道尝试信息
  */
 export interface ChannelAttempt {
+    upstream_request?: {
+        method: string;
+        url: string;
+        headers: Record<string, string[]>;
+        body: string;
+    };
     channel_id: number;
     channel_key_id?: number;
     channel_name: string;

@@ -149,6 +149,11 @@ type AttemptSpan struct {
 	ended     bool
 }
 
+// SetUpstreamRequest attaches the sanitized request snapshot to this attempt.
+func (s *AttemptSpan) SetUpstreamRequest(request *model.UpstreamRequest) {
+	s.attempt.UpstreamRequest = request
+}
+
 // End 结束尝试：设置状态，自动计算耗时，追加到 Iterator
 func (s *AttemptSpan) End(status model.AttemptStatus, statusCode int, msg string) {
 	if s.ended {

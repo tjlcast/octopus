@@ -441,11 +441,13 @@ export function LogCard({ log }: { log: RelayLog }) {
     const hasMultipleAttempts = log.attempts && log.attempts.length > 1;
     const [isDiagnosticExpanded, setIsDiagnosticExpanded] = useState(false);
     const [isPromptDebugging, setIsPromptDebugging] = useState(false);
+    const [isViewingUpstream, setIsViewingUpstream] = useState(false);
     const [debugBody, setDebugBody] = useState('');
     const [debugResponse, setDebugResponse] = useState('');
     const [isReplaying, setIsReplaying] = useState(false);
 
     const openPromptDebug = () => {
+        setIsViewingUpstream(false);
         try {
             setDebugBody(JSON.stringify(JSON.parse(log.request_content), null, 2));
         } catch {
@@ -564,7 +566,7 @@ export function LogCard({ log }: { log: RelayLog }) {
                 <MorphingDialogContainer>
                     <MorphingDialogContent className="relative w-[calc(100vw-2rem)] md:w-[80vw] bg-card text-card-foreground px-6 py-4 rounded-3xl h-[calc(100vh-2rem)] flex flex-col overflow-hidden">
                         <MorphingDialogClose className="top-4 right-5 text-muted-foreground hover:text-foreground transition-colors" />
-                        <MorphingDialogTitle className="flex items-center gap-2 mb-3 text-sm">
+                        <MorphingDialogTitle className="flex flex-wrap items-center gap-2 mb-3 pr-8 text-sm">
                             <ModelAvatar size={28} />
                             <span className="font-semibold text-card-foreground">{log.request_model_name}</span>
                             <ArrowRight className="size-3.5 text-muted-foreground/50" />
@@ -589,9 +591,21 @@ export function LogCard({ log }: { log: RelayLog }) {
                             )}
                             <button
                                 type="button"
+                                onClick={() => {
+                                    setIsPromptDebugging(false);
+                                    setIsViewingUpstream(value => !value);
+                                }}
+                                aria-pressed={isViewingUpstream}
+                                className="ml-auto inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium hover:bg-muted"
+                            >
+                                <Send className="size-3.5" />
+                                {isViewingUpstream ? t('backToLog') : t('viewUpstreamRequest')}
+                            </button>
+                            <button
+                                type="button"
                                 onClick={openPromptDebug}
                                 disabled={!log.request_content}
-                                className="ml-auto mr-8 inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2.5 py-1.5 text-xs font-medium text-primary hover:bg-primary/15 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 <Bug className="size-3.5" />
                                 Prompt Debug
@@ -599,7 +613,35 @@ export function LogCard({ log }: { log: RelayLog }) {
                         </MorphingDialogTitle>
 
                         <MorphingDialogDescription className="flex-1 min-h-0">
-                            {isPromptDebugging ? (
+                            {isViewingUpstream ? (
+                                <div className="h-full min-h-0 overflow-auto space-y-4">
+                                    <p className="text-xs text-muted-foreground">{t('upstreamRequestHint')}</p>
+                                    {!log.attempts?.some(attempt => attempt.upstream_request) && (
+                                        <p className="rounded-xl border p-4 text-sm text-muted-foreground">{t('noUpstreamRequest')}</p>
+                                    )}
+                                    {log.attempts?.map((attempt, index) => {
+                                        const request = attempt.upstream_request;
+                                        if (!request) return null;
+                                        return (
+                                            <div key={index} className="rounded-2xl border bg-muted/30 overflow-hidden">
+                                                <div className="flex flex-wrap items-center gap-2 border-b px-4 py-3 text-sm">
+                                                    <Badge variant="secondary">#{attempt.attempt_num}</Badge>
+                                                    <span>{attempt.channel_name} · {attempt.model_name}</span>
+                                                    <span className="text-xs text-muted-foreground">{attempt.status === 'success' ? t('success') : t('failed')}</span>
+                                                    <CopyIconButton text={formatJsonForClipboard(request)} className="ml-auto p-1" copyIconClassName="size-4" checkIconClassName="size-4" ariaLabel={t('copyJson')} />
+                                                </div>
+                                                <p className="px-4 py-3 font-mono text-xs break-all">{request.method} {request.url}</p>
+                                                <details className="border-y">
+                                                    <summary className="cursor-pointer px-4 py-2 text-sm">{t('upstreamHeaders')}</summary>
+                                                    <DeferredJsonContent content={JSON.stringify(request.headers)} fallbackText="{}" />
+                                                </details>
+                                                <div className="px-4 pt-3 text-sm font-medium">{t('upstreamBody')}</div>
+                                                <DeferredJsonContent content={request.body} fallbackText={t('noRequestContent')} />
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            ) : isPromptDebugging ? (
                                 <div className="flex h-full min-h-0 flex-col gap-4">
                                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                                         <span>{log.request_path || '/v1/chat/completions'}</span>

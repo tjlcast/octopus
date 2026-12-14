@@ -12,15 +12,25 @@ const (
 
 // ChannelAttempt 记录单次渠道尝试的决策和结果
 type ChannelAttempt struct {
-	ChannelID    int           `json:"channel_id"`
-	ChannelKeyID int           `json:"channel_key_id,omitempty"`
-	ChannelName  string        `json:"channel_name"`
-	ModelName    string        `json:"model_name"`
-	AttemptNum   int           `json:"attempt_num"`
-	Status       AttemptStatus `json:"status"`
-	Duration     int           `json:"duration"`
-	Sticky       bool          `json:"sticky,omitempty"`
-	Msg          string        `json:"msg,omitempty"`
+	UpstreamRequest *UpstreamRequest `json:"upstream_request,omitempty"`
+	ChannelID       int              `json:"channel_id"`
+	ChannelKeyID    int              `json:"channel_key_id,omitempty"`
+	ChannelName     string           `json:"channel_name"`
+	ModelName       string           `json:"model_name"`
+	AttemptNum      int              `json:"attempt_num"`
+	Status          AttemptStatus    `json:"status"`
+	Duration        int              `json:"duration"`
+	Sticky          bool             `json:"sticky,omitempty"`
+	Msg             string           `json:"msg,omitempty"`
+}
+
+// UpstreamRequest captures the application request before HTTP transport sends it.
+// Credentials in headers and the URL are redacted; Body preserves the sent payload.
+type UpstreamRequest struct {
+	Method  string              `json:"method"`
+	URL     string              `json:"url"`
+	Headers map[string][]string `json:"headers"`
+	Body    string              `json:"body"`
 }
 
 type RelayLog struct {

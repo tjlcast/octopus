@@ -164,6 +164,7 @@ func (ra *relayAttempt) attempt() attemptResult {
 
 	// 转发请求
 	statusCode, fwdErr := ra.forward()
+	span.SetUpstreamRequest(ra.upstreamRequest)
 
 	// 更新 channel key 状态
 	ra.usedKey.StatusCode = statusCode
@@ -327,6 +328,10 @@ func (ra *relayAttempt) sendRequest(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 
+	ra.upstreamRequest, err = snapshotUpstreamRequest(req)
+	if err != nil {
+		log.Warnf("failed to capture upstream request: %v", err)
+	}
 	response, err := httpClient.Do(req)
 	if err != nil {
 		log.Warnf("failed to send request: %v", err)
